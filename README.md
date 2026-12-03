@@ -268,6 +268,16 @@ The picture must be in a very specific format, otherwise the artwork won't be di
 * Same folder as the disc image
 * Same basename as the disc image, but with `jpg` extension (e.g. the disc art for `mygame.iso` must be `mygame.jpg`) 
 
+Existing JPEG images can be losslessly converted between baseline and progressive using `jpegtran`. The following command will convert all `*.jpg` files in the current directory to baseline, keeping a copy of the original:
+
+```bash
+for f in *.jpg ; do mv "${f}" "${f}.bak" && jpegtran -outfile "${f}" "${f}.bak" ; done
+```
+
+To convert to progressive (unsupported in USBODE), just add `-progressive`. To convert to baseline, just omit that flag.
+
+To delete the original copies of the images: `rm *.jpg.bak`
+
 ## Classic MacOS 9.2.1 Mixed-Mode Disc Support
 To use USBODE with MacOS9, USBODE must be in "Classic Mac" mode. This is set either in `config.txt` with `usbtargetos=apple` or by going into the Web Interface configuration and selecting "Classic Mac" mode, which will set the `config.txt` manually for you.
 
