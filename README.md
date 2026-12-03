@@ -252,11 +252,31 @@ There is a toggle to enable flattened folders, which lists all of the available 
 Some new functionality has been added in verion 2.20.0 where there is a 2 stage dimming mode for the Pirate Audio/ST7889 screen. The first stage is low-power mode, which will automatically set the screen to a brightness of 32 (so fairly dim), then the second phase is sleep mode, which turns off the display altogether.
 
 ## Disc Artwork
-To use disc artwork, place a 240x240px JPG with the same basename of your disc image in the same folder as the disc image. e.g. if the disc image is called `mygame.iso` creating the `mygame.jpg` will be what discart expects. There is a new dedicated app which helps to identify and resize images automatically. Please have a look at the companion project [ODE-artwork-downloader](https://www.github.com/danifunker/ODE-artwork-downloader)
+The disc art, if present, is shown:
 
-The disc art is shown on the web interface, as well on the ST7889 screen after about 2 seconds from being on the homepage, as well as just before entering low-power mode.
+* on the web interface,
+* on the ST7889 screen after about 2 seconds from being on the homepage,
+* on the ST7889 screen just before entering low-power mode.
 
 This is not configurable yet, but please open an issue if this should get adjusted.
+
+The picture must be in a very specific format, otherwise the artwork won't be displayed:
+
+* 240x240 pixels
+* Baseline JPEG image (i.e. not progressive)
+    * Although progressive JPEG is supported by web browsers, it is not yet supported by USBODE and won't be displayed on the ST7889 screen.
+* Same folder as the disc image
+* Same basename as the disc image, but with `jpg` extension (e.g. the disc art for `mygame.iso` must be `mygame.jpg`) 
+
+Existing JPEG images can be losslessly converted between baseline and progressive using `jpegtran`. The following command will convert all `*.jpg` files in the current directory to baseline, keeping a copy of the original:
+
+```bash
+for f in *.jpg ; do mv "${f}" "${f}.bak" && jpegtran -outfile "${f}" "${f}.bak" ; done
+```
+
+To convert to progressive (unsupported in USBODE), just add `-progressive`. To convert to baseline, just omit that flag.
+
+To delete the original copies of the images: `rm *.jpg.bak`
 
 ## Classic MacOS 9.2.1 Mixed-Mode Disc Support
 To use USBODE with MacOS9, USBODE must be in "Classic Mac" mode. This is set either in `config.txt` with `usbtargetos=apple` or by going into the Web Interface configuration and selecting "Classic Mac" mode, which will set the `config.txt` manually for you.
