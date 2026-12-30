@@ -6,7 +6,7 @@ STDLIBHOME = $(USBODEHOME)/circle-stdlib
 NEWLIBDIR = $(STDLIBHOME)/install/$(NEWLIB_ARCH)
 CIRCLEHOME = $(STDLIBHOME)/libs/circle
 
-OBJS    = cuebinfile.o mdsfile.o chdfile.o util.o
+OBJS    = cuebinfile.o mdsfile.o chdfile.o dmgparser.o dmgfile.o util.o
 
 $(info *** discimage Makefile Diagnostics ***)
 $(info OBJS = $(OBJS))
@@ -20,6 +20,8 @@ libdiscimage.a: $(OBJS)
 include $(STDLIBHOME)/Config.mk
 include $(CIRCLEHOME)/Rules.mk
 
-CFLAGS += -I $(USBODEHOME)/addon/libchdr-src/include -I $(USBODEHOME)/addon
+CFLAGS += -I $(USBODEHOME)/addon/libchdr-src/include \
+          -I $(USBODEHOME)/addon/libchdr-src/deps/zlib-1.3.1 \
+          -I $(USBODEHOME)/addon
 
 -include $(DEPS)

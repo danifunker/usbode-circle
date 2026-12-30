@@ -24,6 +24,7 @@
 #include "cuebinfile.h"
 #include <cueparser/cueutil.h>
 #include "mdsfile.h"
+#include "dmgfile.h"
 // The host test suite has a build without libchdr; everything else keeps CHD.
 #ifndef USBODE_NO_CHD
 #include "chdfile.h"
@@ -36,6 +37,10 @@ LOGMODULE("discimage-util");
 // Reason the last load failed. Every loader returns nullptr, so without this the
 // reason only ever reached the log.
 static char s_LastImageLoadError[192] = {0};
+
+// Larger than any CD (including overburn); such images are presented as DVD
+// media unless the filename hint already selected DVD.
+static constexpr u64 CdMaxBytes = 1024ull * 1024 * 1024;
 
 const char* GetLastImageLoadError() {
     return s_LastImageLoadError;
@@ -128,6 +133,18 @@ bool hasToastExtension(const char* imageName) {
                tolower(ext[3]) == 'a' &&
                tolower(ext[4]) == 's' &&
                tolower(ext[5]) == 't';
+    }
+    return false;
+}
+
+bool hasDmgExtension(const char* imageName) {
+    size_t len = strlen(imageName);
+    if (len >= 4) {
+        const char* ext = imageName + len - 4;
+        return tolower(ext[0]) == '.' &&
+               tolower(ext[1]) == 'd' &&
+               tolower(ext[2]) == 'm' &&
+               tolower(ext[3]) == 'g';
     }
     return false;
 }
@@ -383,6 +400,10 @@ IImageDevice* loadCueBinIsoFileDevice(const char* imagePath) {
         return nullptr;
     }
 
+    if (mediaType == MEDIA_TYPE::CD && f_size(imageFile) > CdMaxBytes) {
+        mediaType = MEDIA_TYPE::DVD;
+    }
+
     // Create device
     CCueBinFileDevice* device = new CCueBinFileDevice(imageFile, cue_str, mediaType);
 
@@ -548,6 +569,63 @@ void FatFsOptimizer::DisableFastSeek(DWORD** ppCLMT) {
     }
 }
 
+// UDIF images end with a 512-byte "koly" trailer.
+static bool HasUdifFooter(FIL* pFile) {
+    const FSIZE_t nSize = f_size(pFile);
+    if (nSize < 512) {
+        return false;
+    }
+    u8 magic[4];
+    UINT nRead = 0;
+    if (f_lseek(pFile, nSize - 512) != FR_OK ||
+        f_read(pFile, magic, sizeof(magic), &nRead) != FR_OK ||
+        nRead != sizeof(magic)) {
+        return false;
+    }
+    return memcmp(magic, "koly", 4) == 0;
+}
+
+// Raw ISO9660 images have a Primary Volume Descriptor at sector 16.
+static bool HasIsoPrimaryVolumeDescriptor(FIL* pFile) {
+    u8 pvd[7];
+    UINT nRead = 0;
+    if (f_lseek(pFile, static_cast<FSIZE_t>(16) * 2048) != FR_OK ||
+        f_read(pFile, pvd, sizeof(pvd), &nRead) != FR_OK ||
+        nRead != sizeof(pvd)) {
+        return false;
+    }
+    return pvd[0] == 1 && memcmp(pvd + 1, "CD001", 5) == 0;
+}
+
+IImageDevice* loadDMGFileDevice(const char* imagePath) {
+    FIL* pFile = new FIL();
+    FRESULT result = f_open(pFile, imagePath, FA_READ);
+    if (result != FR_OK) {
+        delete pFile;
+        SetImageLoadError("Could not open the DMG image. It may be unreadable.");
+        return nullptr;
+    }
+
+    // Some images carry a .dmg extension but are raw ISO9660 disk images
+    // (Apple Partition Map + ISO, no UDIF trailer). Route those to the raw
+    // ISO loader instead of failing in the DMG parser.
+    if (!HasUdifFooter(pFile) && HasIsoPrimaryVolumeDescriptor(pFile)) {
+        LOGNOTE("No UDIF trailer, raw ISO9660 image - using ISO loader: %s", imagePath);
+        f_close(pFile);
+        delete pFile;
+        return loadCueBinIsoFileDevice(imagePath);
+    }
+
+    MEDIA_TYPE mediaType = hasDvdHint(imagePath) ? MEDIA_TYPE::DVD : MEDIA_TYPE::CD;
+    CDmgFileDevice* pDevice = new CDmgFileDevice(pFile, mediaType);
+    if (!pDevice->Init()) {
+        delete pDevice;
+        SetImageLoadError("The DMG is unsupported or malformed. USBODE currently supports raw/zlib UDIF images with ISO9660 or HFS/HFS+ payloads.");
+        return nullptr;
+    }
+    return pDevice;
+}
+
 // ============================================================================
 // Main Entry Point - Plugin Selection
 // ============================================================================
@@ -565,13 +643,17 @@ IImageDevice* loadImageDevice(const char* imagePath) {
         LOGNOTE("Detected CHD format - using CHD plugin");
         return loadCHDFileDevice(imagePath);
     }
+    else if (hasDmgExtension(imagePath)) {
+        LOGNOTE("Detected DMG format - using DMG plugin");
+        return loadDMGFileDevice(imagePath);
+    }
     else if (hasCueExtension(imagePath) || hasBinExtension(imagePath) || hasIsoExtension(imagePath) || hasToastExtension(imagePath)) {
         LOGNOTE("Detected CUE/BIN/ISO/TOAST format - using CUE plugin");
         return loadCueBinIsoFileDevice(imagePath);
     }
     else {
         LOGERR("Unknown file format: %s", imagePath);
-        SetImageLoadError("Unsupported file type. USBODE mounts .iso, .cue/.bin, .chd, .mds and .toast images.");
+        SetImageLoadError("Unsupported file type. USBODE mounts .iso, .cue/.bin, .chd, .mds, .toast and .dmg images.");
         return nullptr;
     }
 }

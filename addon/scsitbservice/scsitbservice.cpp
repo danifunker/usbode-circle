@@ -321,7 +321,8 @@ void SCSITBService::ScanDirectoryRecursive(const char* fullPath, const char* rel
             const char* ext = strrchr(fno.fname, '.');
             if (ext != nullptr) {
                 bool listIt = iequals(ext, ".iso") || iequals(ext, ".mds") ||
-                              iequals(ext, ".chd") || iequals(ext, ".toast");
+                              iequals(ext, ".chd") || iequals(ext, ".toast") ||
+                              iequals(ext, ".dmg");
                 if (!listIt && iequals(ext, ".cue")) {
                     // Even with no same-stem .bin, which also hid split-track rips.
                     listIt = true;
