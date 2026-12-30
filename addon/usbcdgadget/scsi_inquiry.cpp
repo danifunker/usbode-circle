@@ -865,12 +865,13 @@ void SCSIInquiry::GetConfiguration(CUSBCDGadget *gadget)
         CDROM_DEBUG_LOG("SCSIInquiry::GetConfiguration", "GET CONFIGURATION: Returning PROFILE_CDROM (0x0008)");
     }
 
-    dynHeader.dataLength = htonl(dataLength - 4);
-    memcpy(gadget->m_InBuffer, &dynHeader, sizeof(dynHeader));
-
     // Truncate response if host requested less data than we prepared
     if (allocationLength < dataLength)
         dataLength = allocationLength;
+
+    // Data length field reflects the number of bytes transferred.
+    dynHeader.dataLength = htonl(dataLength >= 4 ? dataLength - 4 : 0);
+    memcpy(gadget->m_InBuffer, &dynHeader, sizeof(dynHeader));
 
     gadget->m_nnumber_blocks = 0;
     gadget->m_pEP[CUSBCDGadget::EPIn]->BeginTransfer(CUSBCDGadgetEndpoint::TransferDataIn, gadget->m_InBuffer, dataLength);
