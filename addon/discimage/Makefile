@@ -22,6 +22,7 @@ include $(CIRCLEHOME)/Rules.mk
 
 CFLAGS += -I $(USBODEHOME)/addon/libchdr-src/include \
           -I $(USBODEHOME)/addon/libchdr-src/deps/zlib-1.3.1 \
+          -I $(USBODEHOME)/addon/lzfse/src \
           -I $(USBODEHOME)/addon
 
 -include $(DEPS)

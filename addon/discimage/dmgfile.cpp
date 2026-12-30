@@ -1,6 +1,7 @@
 #include "dmgfile.h"
 
 #include <circle/logger.h>
+#include <lzfse.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -183,6 +184,8 @@ bool CDmgFileDevice::ReadRun(const CDmgParser::BlockRun& run, u64 nOffset,
         return ReadRaw(run, nOffset, pBuffer, nLength);
     case CDmgParser::RunKind::ZLIB:
         return ReadZlib(run, nOffset, pBuffer, nLength);
+    case CDmgParser::RunKind::LZFSE:
+        return ReadLzfse(run, nOffset, pBuffer, nLength);
     case CDmgParser::RunKind::ZERO:
         memset(pBuffer, 0, nLength);
         return true;
@@ -261,6 +264,42 @@ bool CDmgFileDevice::ReadZlib(const CDmgParser::BlockRun& run, u64 nOffset,
         memcpy(pBuffer, pDecompressed + static_cast<size_t>(nOffset), nLength);
     } else {
         bSuccess = false;
+    }
+    delete[] pDecompressed;
+    return bSuccess;
+}
+
+bool CDmgFileDevice::ReadLzfse(const CDmgParser::BlockRun& run, u64 nOffset,
+                              void* pBuffer, size_t nLength)
+{
+    if (nOffset > run.nLogicalLength ||
+        static_cast<u64>(nLength) > run.nLogicalLength - nOffset ||
+        run.nLogicalLength > SIZE_MAX ||
+        run.nCompressedLength > SIZE_MAX) {
+        return false;
+    }
+
+    u8* pCompressed = new u8[static_cast<size_t>(run.nCompressedLength)];
+    if (!ReadExact(m_pFile, run.nFileOffset, pCompressed,
+                   static_cast<size_t>(run.nCompressedLength))) {
+        delete[] pCompressed;
+        return false;
+    }
+
+    u8* pDecompressed = new u8[static_cast<size_t>(run.nLogicalLength)];
+    u8* pScratch = new u8[lzfse_decode_scratch_size()];
+
+    const size_t nDecoded = lzfse_decode_buffer(
+        pDecompressed, static_cast<size_t>(run.nLogicalLength),
+        pCompressed, static_cast<size_t>(run.nCompressedLength),
+        pScratch);
+
+    delete[] pScratch;
+    delete[] pCompressed;
+
+    bool bSuccess = nDecoded == run.nLogicalLength;
+    if (bSuccess) {
+        memcpy(pBuffer, pDecompressed + static_cast<size_t>(nOffset), nLength);
     }
     delete[] pDecompressed;
     return bSuccess;

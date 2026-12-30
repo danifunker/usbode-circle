@@ -12,6 +12,7 @@ public:
     enum class RunKind {
         RAW,
         ZLIB,
+        LZFSE,
         ZERO
     };
 

@@ -54,6 +54,8 @@ private:
                  void* pBuffer, size_t nLength);
     bool ReadZlib(const CDmgParser::BlockRun& run, u64 nOffset,
                   void* pBuffer, size_t nLength);
+    bool ReadLzfse(const CDmgParser::BlockRun& run, u64 nOffset,
+                   void* pBuffer, size_t nLength);
     bool FillCache(u64 nOffset);
 
     FIL* m_pFile = nullptr;

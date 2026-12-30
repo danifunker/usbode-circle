@@ -14,6 +14,7 @@ const uint32_t UDIF_ZERO = 0x00000000u;
 const uint32_t UDIF_RAW = 0x00000001u;
 const uint32_t UDIF_UNUSED = 0x00000002u;
 const uint32_t UDIF_ZLIB = 0x80000005u;
+const uint32_t UDIF_LZFSE = 0x80000007u;
 const uint32_t UDIF_END = 0xFFFFFFFFu;
 
 uint32_t ReadBE32(const uint8_t* pData)
@@ -451,7 +452,7 @@ bool CDmgParser::ParseBlockTable(const uint8_t* pData, size_t nLength,
 
         BlockRun run;
         uint64_t nBlockFileOffset = 0;
-        if ((nType == UDIF_RAW || nType == UDIF_ZLIB) &&
+        if ((nType == UDIF_RAW || nType == UDIF_ZLIB || nType == UDIF_LZFSE) &&
             !AddOverflow(nDataForkOffset, nCompOffset, nBlockFileOffset)) {
             return SetError("DMG parser: block file offset overflow");
         }
@@ -466,12 +467,14 @@ bool CDmgParser::ParseBlockTable(const uint8_t* pData, size_t nLength,
             run.kind = RunKind::RAW;
         } else if (nType == UDIF_ZLIB) {
             run.kind = RunKind::ZLIB;
+        } else if (nType == UDIF_LZFSE) {
+            run.kind = RunKind::LZFSE;
         } else if (nType == UDIF_ZERO || nType == UDIF_UNUSED) {
             run.kind = RunKind::ZERO;
             run.nFileOffset = 0;
             run.nCompressedLength = 0;
         } else {
-            // ADC, bzip2, LZFSE, LZMA and comment runs are not supported.
+            // ADC, bzip2, LZMA and comment runs are not supported.
             continue;
         }
 
@@ -479,7 +482,8 @@ bool CDmgParser::ParseBlockTable(const uint8_t* pData, size_t nLength,
             continue;
         }
 
-        if ((run.kind == RunKind::RAW || run.kind == RunKind::ZLIB) &&
+        if ((run.kind == RunKind::RAW || run.kind == RunKind::ZLIB ||
+             run.kind == RunKind::LZFSE) &&
             !RangeContains(nCompOffset, nCompLength, UINT64_MAX)) {
             return SetError("DMG parser: block run file range overflow");
         }
