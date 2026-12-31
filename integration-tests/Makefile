@@ -58,14 +58,28 @@ GADGET_SRCS := \
 	$(ADDON)/cueparser/cueparser.cpp \
 	$(ADDON)/cueparser/cueutil.cpp
 
-# Real CUE/BIN/ISO and MDS/MDF readers. Their only host-side dependency is
+# Real CUE/BIN/ISO, MDS/MDF and DMG readers. Their only host-side dependency is
 # the FatFs seam (harness/fatfs_host.cpp). No reader logic is reimplemented.
 # util.cpp comes in too, so tests mount through the firmware's own factory.
 DISCIMAGE_SRCS := \
 	$(ADDON)/discimage/cuebinfile.cpp \
 	$(ADDON)/discimage/util.cpp \
 	$(ADDON)/discimage/mdsfile.cpp \
+	$(ADDON)/discimage/dmgfile.cpp \
+	$(ADDON)/discimage/dmgparser.cpp \
 	$(ADDON)/mdsparser/mdsparser.cpp
+
+# dmgfile.cpp inflates zlib runs and decodes LZFSE/LZVN runs, so the host
+# build needs those decoders in every mode, not only the CHD one.
+ZLIB_DIR  := $(ADDON)/libchdr-src/deps/zlib-1.3.1
+ZLIB_SRCS := $(ZLIB_DIR)/adler32.c $(ZLIB_DIR)/crc32.c $(ZLIB_DIR)/inflate.c \
+	$(ZLIB_DIR)/inftrees.c $(ZLIB_DIR)/inffast.c $(ZLIB_DIR)/zutil.c
+LZFSE_DIR := $(ADDON)/lzfse/src
+LZFSE_SRCS := $(LZFSE_DIR)/lzfse_decode.c $(LZFSE_DIR)/lzfse_decode_base.c \
+	$(LZFSE_DIR)/lzfse_fse.c $(LZFSE_DIR)/lzvn_decode_base.c
+# dmgfile.cpp includes <zlib.h> and <lzfse.h>; the C sources find their own
+# headers next to themselves, so only the C++ rule needs these paths.
+DISCIMAGE_INC := -I$(ZLIB_DIR) -I$(LZFSE_DIR)
 
 # The file log daemon. Not a disc-image path, but it reaches the SD card
 # through the same FatFs seam, and what it does when that open FAILS is the
@@ -90,20 +104,21 @@ LIBCHDR_SRCS := \
 	$(LIBCHDR_DIR)/src/libchdr_flac.c \
 	$(LIBCHDR_DIR)/src/libchdr_huffman.c \
 	$(LIBCHDR_DIR)/src/libchdr_bitstream.c
-ZLIB_DIR  := $(LIBCHDR_DIR)/deps/zlib-1.3.1
-ZLIB_SRCS := $(ZLIB_DIR)/adler32.c $(ZLIB_DIR)/crc32.c $(ZLIB_DIR)/inflate.c \
-	$(ZLIB_DIR)/inftrees.c $(ZLIB_DIR)/inffast.c $(ZLIB_DIR)/zutil.c
 ZSTD_DIR  := $(LIBCHDR_DIR)/deps/zstd-1.5.6/lib
 ZSTD_SRCS := $(wildcard $(ZSTD_DIR)/common/*.c) $(wildcard $(ZSTD_DIR)/decompress/*.c)
 LZMA_DIR  := $(LIBCHDR_DIR)/deps/lzma-24.05
 LZMA_SRCS := $(LZMA_DIR)/src/LzmaDec.c $(LZMA_DIR)/src/LzmaEnc.c $(LZMA_DIR)/src/LzFind.c \
 	$(LZMA_DIR)/src/Sort.c $(LZMA_DIR)/src/Alloc.c $(LZMA_DIR)/src/CpuArch.c \
 	$(LZMA_DIR)/src/Delta.c
-C_SRCS := $(LIBCHDR_SRCS) $(ZLIB_SRCS) $(ZSTD_SRCS) $(LZMA_SRCS)
-LIBCHDR_INC := -I$(LIBCHDR_DIR)/include -I$(ZLIB_DIR) -I$(ZSTD_DIR) -I$(ZSTD_DIR)/common \
+LIBCHDR_INC := -I$(LIBCHDR_DIR)/include -I$(ZSTD_DIR) -I$(ZSTD_DIR)/common \
 	-I$(LZMA_DIR)/include
-CHDR_OBJS := $(addprefix $(BUILD)/,$(notdir $(C_SRCS:.c=.o)))
 endif
+
+C_SRCS := $(ZLIB_SRCS) $(LZFSE_SRCS)
+ifeq ($(WITH_CHD),1)
+C_SRCS += $(LIBCHDR_SRCS) $(ZSTD_SRCS) $(LZMA_SRCS)
+endif
+CHDR_OBJS := $(addprefix $(BUILD)/,$(notdir $(C_SRCS:.c=.o)))
 
 HARNESS_SRCS := $(wildcard harness/*.cpp)
 TEST_SRCS    := $(wildcard test-suite/*.cpp)
@@ -176,7 +191,7 @@ $(BINARY): $(OBJS)
 # silently keep a stale object when only a header changed.
 $(BUILD)/%.o: %.cpp
 	@mkdir -p $(BUILD)
-	$(CXX) $(CXXFLAGS) $(INCLUDES) $(LIBCHDR_INC) $(DEFINES) -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(INCLUDES) $(DISCIMAGE_INC) $(LIBCHDR_INC) $(DEFINES) -MMD -MP -c $< -o $@
 
 # Z7_ST builds the LZMA SDK single-threaded, so LzFindMt (the multithreaded
 # matcher) is not pulled in; libchdr only needs the decoder anyway.

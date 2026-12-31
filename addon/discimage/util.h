@@ -17,6 +17,7 @@ bool hasIsoExtension(const char* imageName);
 bool hasCueExtension(const char* imageName);
 bool hasChdExtension(const char* imageName);
 bool hasToastExtension(const char* imageName);
+bool hasDmgExtension(const char* imageName);
 void change_extension_to_cue(char* fullPath);
 void change_extension_to_bin(char* fullPath);
 bool hasDvdHint(const char* imageName);
@@ -32,6 +33,7 @@ const char* GetLastImageLoadError();
 IImageDevice* loadMDSFileDevice(const char* imageName);
 IImageDevice* loadCueBinIsoFileDevice(const char* imageName);
 IImageDevice* loadCHDFileDevice(const char* imageName);
+IImageDevice* loadDMGFileDevice(const char* imageName);
 
 class FatFsOptimizer {
 public:
